@@ -1,0 +1,126 @@
+version: '3.9'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: voting_postgres
+    environment:
+      POSTGRES_USER: supinfo
+      POSTGRES_PASSWORD: docker
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - voting_backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: voting_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - voting_backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+  # Vote Application (Python)
+  vote:
+    build:
+      context: ./vote
+      dockerfile: Dockerfile
+    container_name: voting_vote
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: redis
+      OPTION_A: Cats
+      OPTION_B: Dogs
+    ports:
+      - "8080:8080"
+    networks:
+      - voting_frontend
+      - voting_backend
+    restart: unless-stopped
+
+
+  # Worker Service (.NET)
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    container_name: voting_worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: supinfo
+      POSTGRES_PASSWORD: docker
+      REDIS_HOST: redis
+    networks:
+      - voting_backend
+    restart: unless-stopped
+
+
+  # Result Application (Node.js)
+  result:
+    build:
+      context: ./result
+      dockerfile: Dockerfile
+    container_name: voting_result
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: supinfo
+      POSTGRES_PASSWORD: docker
+      POSTGRES_DB: postgres
+    ports:
+      - "8888:8888"
+    networks:
+      - voting_frontend
+      - voting_backend
+    restart: unless-stopped
+
+
+networks:
+  # Frontend network - exposes vote and result applications
+  voting_frontend:
+    driver: bridge
+
+  # Backend network - for internal communication
+  voting_backend:
+    driver: bridge
+
+## Volumes for persistent data
+volumes:
+  postgres_data:
+    driver: local
+
+  redis_data:
+    driver: local

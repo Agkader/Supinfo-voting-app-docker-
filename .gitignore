@@ -1,0 +1,29 @@
+# --- Vagrant  ---
+.vagrant/
+*.log
+
+# --- Python (Vote App) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv
+env/
+venv/
+
+# --- Node.js (Result App) ---
+node_modules/
+npm-debug.log
+
+# --- .NET / C# (Worker App) ---
+bin/
+obj/
+*.user
+*.suo
+
+# --- Système d'exploitation ---
+.DS_Store
+Thumbs.db
+
+# --- IDE (VS Code, JetBrains) ---
+.vscode/
+.idea/

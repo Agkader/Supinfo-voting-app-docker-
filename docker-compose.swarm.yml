@@ -1,0 +1,111 @@
+version: '3.9'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - voting_backend
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    networks:
+      - voting_backend
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+    command: redis-server --appendonly yes
+
+  # Vote Application
+  vote:
+  
+    image: 192.168.99.100:5000/vote:latest
+    ports:
+      
+      - "5002:80"
+    environment:
+      REDIS_HOST: redis
+      OPTION_A: Cats
+      OPTION_B: Dogs
+    networks:
+      - voting_frontend
+      - voting_backend
+    deploy:
+      replicas: 2
+      placement:
+        constraints:
+          - node.role == worker
+      update_config:
+        parallelism: 1
+        delay: 10s
+      restart_policy:
+        condition: on-failure
+
+  # Worker Service
+  worker:
+    #  On pointe vers le REGISTRE LOCAL
+    image: 192.168.99.100:5000/worker:latest
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      REDIS_HOST: redis
+    networks:
+      - voting_backend
+    deploy:
+      replicas: 2
+      placement:
+        constraints:
+          - node.role == worker
+      restart_policy:
+        condition: on-failure
+
+  # Result Application
+  result:
+    # On pointe vers le REGISTRE LOCAL
+    image: 192.168.99.100:5000/result:latest
+    ports:
+      # IMPORTANT : Port 5001 pour l'interface de résultat
+      - "5001:80"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    networks:
+      - voting_frontend
+      - voting_backend
+    deploy:
+      replicas: 2
+      placement:
+        constraints:
+          - node.role == worker
+      restart_policy:
+        condition: on-failure
+
+networks:
+  voting_frontend:
+    driver: overlay
+  voting_backend:
+    driver: overlay
+
+volumes:
+  postgres_data:
+  redis_data:
